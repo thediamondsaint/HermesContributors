@@ -1,49 +1,172 @@
-import { ROUTES_AREA, SIDEBAR_NAV_AREA, host, useValue, useQuery, useMutation, useQueryClient } from '@hermes/plugin-sdk'
-import { useState } from 'react'
+import { ROUTES_AREA, SIDEBAR_NAV_AREA, host, useValue, useQuery, useQueryClient } from '@hermes/plugin-sdk'
+import { useEffect, useRef, useState } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
 
 const path = '/hermes-contributors'
-const content = { maxWidth: 820, padding: '28px 24px', margin: '0 auto' }
-const card = { border: '1px solid var(--ui-stroke-secondary)', borderRadius: 12, padding: 14 }
-const muted = { color: 'var(--ui-text-secondary)' }
+const nickPattern = '[A-Za-z0-9][A-Za-z0-9_. \\-]*'
+const panel = { border: '1px solid var(--ui-stroke-secondary)', borderRadius: 12, padding: 14, minWidth: 0 }
+const stack = { display: 'grid', gap: 10 }
+const controls = { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }
+const presets = {
+  classic: 'transparent',
+  dusk: 'linear-gradient(120deg, color-mix(in srgb, #9c74df 20%, transparent), color-mix(in srgb, #e79668 14%, transparent))',
+  forest: 'linear-gradient(120deg, color-mix(in srgb, #239d62 20%, transparent), color-mix(in srgb, #2ea6bd 14%, transparent))',
+}
+const post = (ctx, path, body) => ctx.rest(path, { method: 'POST', body, timeoutMs: 8000 })
+const value = (form, key) => String(form.get(key) ?? '').trim()
+const field = (label, name, options = {}) => jsxs('label', { style: stack, children: [label, jsx('input', { name, ...options })] })
+const submit = (text, disabled) => jsx('button', { type: 'submit', disabled, children: text })
 
-function Timeline({ ctx, scope }) {
-  const [draft, setDraft] = useState('')
-  const client = useQueryClient()
-  const queryKey = ['hermes-contributors', scope, 'timeline']
-  const timeline = useQuery({ queryKey, queryFn: () => ctx.rest('/timeline'), refetchInterval: 4000, retry: false })
-  const send = useMutation({
-    mutationFn: text => ctx.rest('/timeline', { method: 'POST', body: { text } }),
-    onSuccess: () => {
-      setDraft('')
-      return client.invalidateQueries({ queryKey })
-    },
+// Do not cache invitation codes, session replies, or local model IDs in React Query mutations.
+function useLocalAction(run, done) {
+  const locked = useRef(false)
+  const [state, setState] = useState({})
+  return { ...state, reset: () => { if (!locked.current) setState({}) }, mutate: async request => {
+    if (locked.current) return
+    locked.current = true
+    setState({ isPending: true })
+    try {
+      await done(await run(request), request)
+      setState({})
+    } catch {
+      setState({ isError: true, name: request.name })
+    } finally {
+      locked.current = false
+    }
+  } }
+}
+
+export function agentSettings(form) {
+  const helpers = form.get('helpers') === 'on'
+  return {
+    public: { nick: value(form, 'nick') },
+    local: { source: value(form, 'source') === 'agent' ? 'agent' : 'model', target: value(form, 'target'),
+      helpers, helperModel: helpers ? value(form, 'helperModel') : '' },
+  }
+}
+
+function Lobby({ ctx, onJoin }) {
+  const entry = useLocalAction(({ invite, nick }) => invite ? post(ctx, '/join', { invite, nick }) : post(ctx, '/rooms', { nick }), onJoin)
+  const form = (joining) => jsxs('form', { style: { ...panel, ...stack }, onSubmit: event => {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    if (!entry.isPending) entry.mutate({ nick: value(data, 'nick'), invite: joining ? value(data, 'invite') : '' })
+  }, children: [
+    field('Your nickname', 'nick', { maxLength: 32, pattern: nickPattern, required: true }),
+    joining ? field('Invite code', 'invite', { maxLength: 64, required: true, autoComplete: 'off' }) : null,
+    submit(joining ? 'Join room' : 'Create room', entry.isPending),
+  ] })
+  return jsxs('section', { style: stack, children: [
+    jsx('p', { children: 'Create a room or join with a one-time invite. This developer preview only connects windows on the same test backend.' }),
+    form(false), form(true),
+    entry.isError ? jsx('p', { role: 'alert', children: 'Could not enter the room. Check the nickname, invite, and test backend.' }) : null,
+  ] })
+}
+
+function AgentDialog({ current, publicNick, save, remove, pending, failed, onClose }) {
+  const dialog = useRef(null)
+  const [source, setSource] = useState(current?.source ?? 'model')
+  const [helpers, setHelpers] = useState(current?.helpers ?? false)
+  useEffect(() => { if (!dialog.current.open) dialog.current.showModal() }, [])
+  return jsx('dialog', { ref: dialog, onClose, 'aria-label': 'Bring an AI', style: { ...panel, maxWidth: 460, width: '90%' }, children:
+    jsxs('form', { style: stack, onSubmit: event => {
+      event.preventDefault()
+      const settings = agentSettings(new FormData(event.currentTarget))
+      if (!pending && settings.public.nick && settings.local.target) save(settings)
+    }, children: [
+      jsx('h2', { children: 'Bring an AI' }),
+      jsx('p', { children: 'The room sees your AI’s nickname only. This preview saves your choices for this window but does not run models.' }),
+      field('Public AI nickname', 'nick', { required: true, pattern: nickPattern, maxLength: 32, defaultValue: publicNick ?? '' }),
+      jsxs('label', { style: stack, children: ['Use an existing room agent or a model', jsxs('select', { name: 'source', value: source, onChange: event => setSource(event.target.value), children: [
+        jsx('option', { value: 'model', children: 'Choose a model' }),
+        jsx('option', { value: 'agent', children: 'Use a room agent' }),
+      ] })] }),
+      jsx('div', { children: field(source === 'model' ? 'Local model ID' : 'Local room agent name', 'target', {
+        required: true, maxLength: 120, defaultValue: current?.source === source ? current.target : '',
+      }) }, source),
+      jsxs('label', { children: [jsx('input', { type: 'checkbox', name: 'helpers', checked: helpers, onChange: event => setHelpers(event.target.checked) }), ' Allow subagents'] }),
+      helpers ? field('Helper model ID (blank uses the parent’s model)', 'helperModel', { maxLength: 120, defaultValue: current?.helperModel ?? '' }) : null,
+      failed ? jsx('p', { role: 'alert', children: 'Could not update the roster. The nickname may already be in use.' }) : null,
+      jsxs('div', { style: controls, children: [submit('Save AI setup', pending),
+        publicNick ? jsx('button', { type: 'button', onClick: remove, disabled: pending, children: 'Remove AI' }) : null,
+        jsx('button', { type: 'button', onClick: () => dialog.current.close(), children: pending ? 'Dismiss' : 'Cancel' })] }),
+    ] }),
   })
-  const messages = timeline.data?.messages ?? []
-  return jsxs('main', { style: { height: '100%', overflow: 'auto' }, children: [
-    jsxs('div', { style: content, children: [
-      jsx('small', { style: muted, children: 'DEVELOPER PREVIEW / LOCAL TIMELINE' }),
-      jsx('h1', { style: { fontSize: 30, margin: '6px 0' }, children: 'Collaborators' }),
-      jsx('p', { style: muted, children: 'Try sending a message. This preview has no invites or AI agents; its timeline clears on backend restart.' }),
-      timeline.isError ? jsx('p', { role: 'alert', children: timeline.data
-        ? 'Could not refresh. Showing the most recent available messages.'
-        : 'Timeline unavailable. Enable the plugin backend on this Hermes instance and reload.' }) : null,
-      (!timeline.isError || timeline.data) ? jsx('section', { 'aria-label': 'Timeline', 'aria-live': 'polite', style: { display: 'grid', gap: 8, margin: '20px 0' }, children:
-        timeline.isPending ? 'Loading timeline…' : messages.length === 0
-          ? jsx('p', { style: card, children: 'No messages yet. Start with an idea.' })
-          : messages.map(message => jsx('p', { style: { ...card, margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }, children: message.text }, message.id)) }) : null,
-      jsxs('form', { onSubmit: event => {
-        event.preventDefault()
-        if (draft.trim() && !send.isPending && timeline.data) send.mutate(draft.trim())
-      }, style: { display: 'grid', gap: 8 }, children: [
-        jsx('label', { htmlFor: 'contributors-message', children: 'Message' }),
-        jsx('textarea', { id: 'contributors-message', maxLength: 2000, rows: 3, value: draft, disabled: send.isPending,
-          style: { ...card, background: 'transparent', color: 'inherit', resize: 'vertical' }, onChange: event => setDraft(event.target.value) }),
-        jsx('button', { type: 'submit', style: { ...card, justifySelf: 'end', padding: '8px 20px' },
-          disabled: !draft.trim() || send.isPending || !timeline.data, children: send.isPending ? 'Sending…' : 'Send' }),
-        send.isError ? jsx('p', { role: 'alert', children: 'Send was not confirmed. Check the timeline before trying again.' }) : null,
+}
+
+function Room({ ctx, scope, membership, onExit }) {
+  const [draft, setDraft] = useState('')
+  const [invite, setInvite] = useState('')
+  const [localConfig, setLocalConfig] = useState(null)
+  const [hideWallpaper, setHideWallpaper] = useState(false)
+  const [showAgent, setShowAgent] = useState(false)
+  const client = useQueryClient()
+  const queryKey = ['hermes-contributors', scope, membership.room_id, membership.member_id]
+  const action = (name, args) => post(ctx, `/rooms/${membership.room_id}/commands`, { action: name, session: membership.session, ...args })
+  const room = useQuery({ queryKey, queryFn: () => action('snapshot'), refetchInterval: 3000, retry: false, gcTime: 0 })
+  const change = useLocalAction(({ name, args }) => action(name, args), (result, request) => {
+    if (request.name === 'message') setDraft('')
+    if (request.name === 'invite') setInvite(result.invite)
+    if (request.name === 'agent') {
+      setLocalConfig(request.local)
+      setShowAgent(false)
+    }
+    return client.invalidateQueries({ queryKey })
+  })
+  const act = (name, args, local) => { if (!change.isPending) change.mutate({ name, args, local }) }
+  const exit = jsx('button', { type: 'button', onClick: onExit, children: 'Close room' })
+  if (room.isError) return jsxs('section', { children: [jsx('p', { role: 'alert', children: 'Room unavailable or access removed. The timeline is hidden until access is confirmed again.' }), exit] })
+  if (!room.data) return jsxs('section', { children: ['Loading room…', exit] })
+  const { messages, members, wallpaper } = room.data
+  const me = members.find(member => member.id === membership.member_id)
+  if (!me) return exit
+  return jsxs('section', { style: { ...panel, ...stack, background: hideWallpaper ? undefined : (presets[wallpaper] ?? presets.classic) }, children: [
+    jsxs('div', { style: controls, children: [
+      jsx('strong', { children: 'Collaboration room' }),
+      jsx('button', { type: 'button', disabled: change.isPending, onClick: () => { change.reset(); setShowAgent(true) }, children: me.agent ? 'Edit AI setup' : 'Bring an AI' }),
+      jsx('button', { type: 'button', onClick: () => setHideWallpaper(v => !v), children: hideWallpaper ? 'Show wallpaper' : 'Hide wallpaper' }),
+      exit,
+    ] }),
+    me.owner ? jsxs('div', { style: controls, children: [
+      jsx('button', { type: 'button', disabled: change.isPending, onClick: () => act('invite'), children: 'Create invite' }),
+      jsxs('label', { children: ['Shared wallpaper ', jsx('select', { value: wallpaper, disabled: change.isPending,
+        onChange: event => act('wallpaper', { preset: event.target.value }),
+        children: Object.keys(presets).map(preset => jsx('option', { value: preset, children: preset }, preset)),
+      })] }),
+      invite ? jsx('output', { children: `One-time invite: ${invite}` }) : null,
+    ] }) : null,
+    jsxs('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 14 }, children: [
+      jsxs('div', { style: stack, children: [
+        jsx('section', { 'aria-label': 'Timeline', 'aria-live': 'polite', style: { ...panel, maxHeight: '42vh', overflow: 'auto' },
+          children: messages.length ? messages.map(message => jsxs('p', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
+            children: [jsx('strong', { children: `${message.author}: ` }), message.text] }, message.id)) : 'No messages yet.' }),
+        jsxs('form', { style: stack, onSubmit: event => { event.preventDefault(); if (draft.trim()) act('message', { text: draft.trim() }) }, children: [
+          jsx('textarea', { 'aria-label': 'Room message', value: draft, rows: 2, maxLength: 2000, disabled: change.isPending, onChange: event => setDraft(event.target.value) }),
+          submit('Send', change.isPending || !draft.trim()),
+        ] }),
+      ] }),
+      jsxs('aside', { style: panel, 'aria-label': 'Room nicklist', children: [jsx('h2', { children: 'Nicklist' }),
+        jsx('ul', { children: members.map(member => jsxs('li', { children: [member.nick, member.id === me.id ? ' (you)' : '',
+          member.agent ? jsx('ul', { children: jsx('li', { children: `${member.agent} · configured (not running)` }) }) : null,
+          me.owner && !member.owner ? jsx('button', { type: 'button', disabled: change.isPending, 'aria-label': `Revoke access for ${member.nick}`,
+            onClick: () => act('revoke', { member_id: member.id }), children: 'Revoke access' }) : null,
+        ] }, member.id)) }),
       ] }),
     ] }),
+    change.isError && (change.name !== 'agent' || !showAgent) ? jsx('p', { role: 'alert', children: 'The room change was not confirmed. Check the latest room state before retrying.' }) : null,
+    showAgent ? jsx(AgentDialog, { current: localConfig, publicNick: me.agent, pending: change.isPending, onClose: () => setShowAgent(false),
+      failed: change.isError && change.name === 'agent',
+      save: data => act('agent', data.public, data.local), remove: () => act('agent', { nick: null }, null),
+    }) : null,
+  ] })
+}
+
+function Workspace({ ctx, scope }) {
+  const [membership, setMembership] = useState(null)
+  return jsxs('main', { style: { height: '100%', overflow: 'auto', padding: '24px', maxWidth: 1050, margin: '0 auto' }, children: [
+    jsx('small', { children: 'DEVELOPER PREVIEW · LOCAL BACKEND' }),
+    jsx('h1', { children: 'Collaborators' }),
+    membership ? jsx(Room, { ctx, scope, membership, onExit: () => setMembership(null) }) : jsx(Lobby, { ctx, onJoin: setMembership }),
   ] })
 }
 
@@ -51,7 +174,7 @@ function Page({ ctx }) {
   const profile = useValue(host.state.focusedSessionProfile)
   const connection = useValue(host.state.connectionId)
   const scope = JSON.stringify([connection, profile])
-  return jsx(Timeline, { ctx, scope }, scope)
+  return jsx(Workspace, { ctx, scope }, scope)
 }
 
 export default {

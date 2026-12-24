@@ -4,7 +4,7 @@
 
 Alice creates an invite-only room in Hermes Desktop. Bob joins from his own Hermes app. Both can talk in the same timeline. Alice asks her agent to propose an approach; Bob asks his agent, running a different model, to review it. Everyone sees who is working and what they post back.
 
-**Status: local developer preview.** The Desktop plugin and its local timeline API are in development. It does not yet connect multiple people or run AI agents. See the [development guide](docs/DEVELOPMENT.md) for the prototype and its limitations.
+**Status: local developer preview.** One isolated test backend can host an invite-scoped room with a shared timeline, nicklist, and wallpaper. The **Bring an AI** dialog records local agent, model, and optional helper preferences without running models. There is no cross-machine release. See the [development guide](docs/DEVELOPMENT.md) for limits and checks.
 
 [![Roadmap: Prove the integration, ship the human room, bring your own agent, and run an invite-only alpha](docs/roadmap.png)](ROADMAP.md)
 

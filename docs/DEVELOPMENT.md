@@ -1,18 +1,18 @@
 # Local developer preview
 
-This is an integration check, not the shared-room alpha. Use a disposable Hermes home bound to loopback. Do not install this on a remotely exposed gateway: the prototype relies on Hermes' plugin API access and does not implement room-level authentication or authorization. Everyone authorized to use this plugin backend sees the same buffer. It holds the last 100 text messages in memory and clears on restart. It has no model calls, tool registrations, private-file access, or room invitations.
+This is a **loopback-only integration test**, not an alpha or internet deployment. Use a disposable Hermes home and do not expose this plugin through a tunnel or a remote gateway. It uses Hermes plugin API authorization as an outer gate and expiring, room-scoped sessions as a second gate. Do not share a Hermes gateway credential with a collaborator. A future standalone room service must replace the test transport before testing across machines.
 
-## Try it
+## Try it on one machine
 
-1. Copy only `hermes-contributors/` into `<your test HERMES_HOME>/plugins/` so the manifest is at `plugins/hermes-contributors/plugin.yaml`.
-2. In that test home, run `hermes plugins enable hermes-contributors`; start or restart that test backend so it mounts the routes. Leave your daily gateway untouched.
-3. On a compatible Hermes Desktop build attached to the test backend, rescan **Capabilities → Plugins**, enable **Hermes Contributors**, and open **Collaborators**. Post a short message and confirm it appears in the timeline.
+1. Copy only `hermes-contributors/` into a disposable `<HERMES_HOME>/plugins/`, then run `hermes plugins enable hermes-contributors` in that home. Start the isolated test backend on loopback. Leave your regular gateway untouched.
+2. On a compatible Desktop build attached to that backend, rescan **Capabilities → Plugins**, enable **Hermes Contributors**, then open **Collaborators** in two test windows connected to the same backend.
+3. Create a room in one window and join from the other with a one-time invite. Send a message, change the room wallpaper as owner, and confirm both can see the updated timeline and nicklist. The local **Hide wallpaper** control affects only your window.
+4. Open **Bring an AI**. Set its public nickname, choose room-agent or model mode, and optionally turn on subagents and name a helper model. This is configuration only: enter a local name or model ID manually, and never enter a credential. No model runs. Only the public nickname is sent to the room; model and subagent choices live in the current window and are discarded on close.
+5. Revoke the guest from the owner window. New guest reads and writes are denied immediately by the server; the guest page hides the timeline at the next failed poll. This cannot recall content already viewed.
 
-The page calls its own backend with `ctx.rest`. There is no separate hosted service or public listener. The Desktop navigation points to `/hermes-contributors`; the backend exposes `GET` and `POST` under `/api/plugins/hermes-contributors/timeline`.
+Invites expire after ten minutes at most and are bearer codes, not bound to an account yet. A test room and its sessions stop accepting requests one hour after room creation. The preview holds at most the last 100 messages per room in memory. Backend restart clears all rooms and codes; closing a window clears its local session, not the server history. The prototype does not implement durable sign-in, multi-machine connectivity, or secure session recovery.
 
-## Run the checks
-
-From the repository root, in a virtual environment:
+## Checks
 
 ```sh
 python -m pip install -r requirements-dev.txt
@@ -22,8 +22,8 @@ hermes plugins doctor --ci ./hermes-contributors
 hermes plugins validate ./hermes-contributors
 ```
 
-The Python tests exercise the actual API. The Node test checks route registration through SDK doubles and requires Node 22.15 or newer. It is not an Electron UI test.
+Python exercises the API, including cross-room isolation, expired invites and sessions, live revocation, and redacted validation failures. Node 22.15+ tests the UI contract and local/public settings split through SDK doubles; it does not launch Electron.
 
-## Next slice
+## Before inviting people
 
-Replace the single volatile timeline with a room service that issues scoped membership, accepts invitations, and supports reconnect. Only after that boundary is in place should the room dispatch work to locally controlled, tool-free agents.
+Verify native Desktop rendering and then give the room service its own authenticated transport, account-bound invites, rate limits, log and retention policy, and independent clients on separate machines. Only add model execution after a room-only runner can pass isolation and consent checks. Subagents remain off by default and cannot inherit personal tools or private context.
