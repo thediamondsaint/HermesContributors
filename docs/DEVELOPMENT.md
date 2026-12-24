@@ -27,3 +27,14 @@ Python exercises the API, including cross-room isolation, expired invites and se
 ## Before inviting people
 
 Verify native Desktop rendering and then give the room service its own authenticated transport, account-bound invites, rate limits, log and retention policy, and independent clients on separate machines. Only add model execution after a room-only runner can pass isolation and consent checks. Subagents remain off by default and cannot inherit personal tools or private context.
+
+## What the two-window test proved
+
+Driving the real page in two independent browser windows against one loopback Hermes backend:
+
+- Two clients in one room saw the same timeline, nicklist, and wallpaper; a member's AI appeared under its owner with no model or helper identifiers leaving the window.
+- A message reached the other window while that window was behind another (the room timeline polls with background refetching enabled). Without that option React Query pauses the interval for hidden windows and the chat silently stops updating.
+- The room owner's wallpaper choice reached the guest window, and guest windows hide owner-only controls.
+- Revoking a member hid the guest's timeline at the next poll without a reload.
+
+Not yet verified this way: the native Desktop window (the sidebar page) and any second machine.

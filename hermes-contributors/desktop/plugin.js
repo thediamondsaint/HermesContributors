@@ -9,8 +9,8 @@ const stack = { display: 'grid', gap: 10 }
 const controls = { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }
 const presets = {
   classic: 'transparent',
-  dusk: 'linear-gradient(120deg, color-mix(in srgb, #9c74df 20%, transparent), color-mix(in srgb, #e79668 14%, transparent))',
-  forest: 'linear-gradient(120deg, color-mix(in srgb, #239d62 20%, transparent), color-mix(in srgb, #2ea6bd 14%, transparent))',
+  dusk: 'linear-gradient(120deg, color-mix(in srgb, #9c74df 42%, transparent), color-mix(in srgb, #e79668 30%, transparent))',
+  forest: 'linear-gradient(120deg, color-mix(in srgb, #239d62 40%, transparent), color-mix(in srgb, #2ea6bd 30%, transparent))',
 }
 const post = (ctx, path, body) => ctx.rest(path, { method: 'POST', body, timeoutMs: 8000 })
 const value = (form, key) => String(form.get(key) ?? '').trim()
@@ -43,6 +43,12 @@ export function agentSettings(form) {
     local: { source: value(form, 'source') === 'agent' ? 'agent' : 'model', target: value(form, 'target'),
       helpers, helperModel: helpers ? value(form, 'helperModel') : '' },
   }
+}
+
+// A chat must keep receiving while its window sits behind another: React Query pauses
+// refetchInterval for hidden windows unless background refetching is enabled.
+export function roomQueryOptions(queryKey, queryFn) {
+  return { queryKey, queryFn, refetchInterval: 3000, refetchIntervalInBackground: true, retry: false, gcTime: 0 }
 }
 
 function Lobby({ ctx, onJoin }) {
@@ -103,7 +109,7 @@ function Room({ ctx, scope, membership, onExit }) {
   const client = useQueryClient()
   const queryKey = ['hermes-contributors', scope, membership.room_id, membership.member_id]
   const action = (name, args) => post(ctx, `/rooms/${membership.room_id}/commands`, { action: name, session: membership.session, ...args })
-  const room = useQuery({ queryKey, queryFn: () => action('snapshot'), refetchInterval: 3000, retry: false, gcTime: 0 })
+  const room = useQuery(roomQueryOptions(queryKey, () => action('snapshot')))
   const change = useLocalAction(({ name, args }) => action(name, args), (result, request) => {
     if (request.name === 'message') setDraft('')
     if (request.name === 'invite') setInvite(result.invite)

@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module'
 import { test } from 'node:test'
 
 const doubles = new Map([
-  ['@hermes/plugin-sdk', "export const ROUTES_AREA = 'routes', SIDEBAR_NAV_AREA = 'nav', useValue = x => x, host = { state: { focusedSessionProfile: 'local-test', connectionId: 'loopback' } }, useQuery = () => globalThis.queryForTest, useMutation = () => ({ isPending: false }), useQueryClient = () => ({})"],
+  ['@hermes/plugin-sdk', "export const ROUTES_AREA = 'routes', SIDEBAR_NAV_AREA = 'nav', useValue = x => x, host = { state: { focusedSessionProfile: 'local-test', connectionId: 'loopback' } }, useQuery = options => globalThis.queries.push(options) || globalThis.queryForTest, useQueryClient = () => ({})"],
   ['react', "export const useState = initial => [initial, () => {}], useRef = () => ({ current: null }), useEffect = () => {}"],
   ['react/jsx-runtime', 'export const jsx = (type, props) => ({ type, props }), jsxs = jsx'],
 ])
@@ -13,7 +13,14 @@ registerHooks({ resolve(specifier, ctx, next) {
     : next(specifier, ctx)
 } })
 
-const { default: plugin, agentSettings } = await import('../hermes-contributors/desktop/plugin.js')
+const { default: plugin, agentSettings, roomQueryOptions } = await import('../hermes-contributors/desktop/plugin.js')
+
+test('the room timeline keeps polling while its window is behind another', () => {
+  const options = roomQueryOptions(['key'], () => {})
+  assert.equal(options.refetchInterval, 3000)
+  assert.equal(options.refetchIntervalInBackground, true)
+  assert.equal(options.retry, false)
+})
 
 test('local preview is opt-in and the nav opens its registered page', () => {
   const contributions = []

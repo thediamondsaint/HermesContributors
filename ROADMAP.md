@@ -17,8 +17,8 @@ The first release is successful when two people can join one room from separate 
 ## 1. Ship the human room
 
 - [ ] Create and join private rooms using expiring, single-use invitations bound to the intended account. Give room owners the ability to revoke membership.
-- [ ] Add a shared timeline, member list, reconnect/catch-up behavior, and visible send failures.
-- [ ] Sync a room wallpaper preset; let anyone hide it locally.
+- [ ] Add a shared timeline that keeps updating while its window is behind another, a member list, reconnect/catch-up behavior, and visible send failures. (Loopback preview verified two windows sharing one timeline, nicklist, and wallpaper.)
+- [ ] Sync a room wallpaper preset; let anyone hide it locally. (Done in the loopback preview: owner sets it, guests see it, guests can hide it.)
 - [ ] Enforce membership on every room read, send, and subscription. Use short-lived room-scoped credentials and validate identity server-side.
 
 **Exit:** Two accounts exchange messages across two installs. Reconnect does not duplicate messages. A nonmember cannot read or send, and a removed member loses live access without waiting for a reconnect.
