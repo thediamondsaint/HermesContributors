@@ -7,11 +7,19 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, HTTPException, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 
 class PrivateRoute(APIRoute):
+    """Adds no-store to every room response, including rejections.
+
+    Errors are converted here rather than left to the app's exception handlers:
+    those build their own responses, which would reach the client without the
+    header and without redacting the offending input.
+    """
+
     def get_route_handler(self):
         handle = super().get_route_handler()
 
@@ -19,7 +27,10 @@ class PrivateRoute(APIRoute):
             try:
                 response = await handle(request)
             except RequestValidationError:
-                raise HTTPException(422, 'Invalid room request') from None
+                response = JSONResponse(status_code=422, content={'detail': 'Invalid room request'})
+            except HTTPException as error:
+                response = JSONResponse(status_code=error.status_code, content={'detail': error.detail},
+                                        headers=error.headers)
             response.headers['Cache-Control'] = 'no-store'
             return response
 
@@ -188,10 +199,11 @@ async def revoke(room_id: str, member_id: str, session: RoomSession = None):
 class Command(Payload):
     action: Literal['snapshot', 'invite', 'message', 'wallpaper', 'agent', 'revoke']
     session: Annotated[str, StringConstraints(min_length=20, max_length=64)]
-    text: str | None = None
+    # Bounded like the direct route payloads so a huge body fails on the field, not in the handler.
+    text: Annotated[str, StringConstraints(max_length=2000)] | None = None
     preset: Preset | None = None
     nick: Nick | None = None
-    member_id: str | None = None
+    member_id: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None = None
 
 
 @router.post('/rooms/{room_id}/commands')

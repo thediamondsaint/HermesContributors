@@ -106,6 +106,7 @@ function Room({ ctx, scope, membership, onExit }) {
   const [localConfig, setLocalConfig] = useState(null)
   const [hideWallpaper, setHideWallpaper] = useState(false)
   const [showAgent, setShowAgent] = useState(false)
+  const [confirmRevoke, setConfirmRevoke] = useState(null)
   const client = useQueryClient()
   const queryKey = ['hermes-contributors', scope, membership.room_id, membership.member_id]
   const action = (name, args) => post(ctx, `/rooms/${membership.room_id}/commands`, { action: name, session: membership.session, ...args })
@@ -154,8 +155,13 @@ function Room({ ctx, scope, membership, onExit }) {
       jsxs('aside', { style: panel, 'aria-label': 'Room nicklist', children: [jsx('h2', { children: 'Nicklist' }),
         jsx('ul', { children: members.map(member => jsxs('li', { children: [member.nick, member.id === me.id ? ' (you)' : '',
           member.agent ? jsx('ul', { children: jsx('li', { children: `${member.agent} · configured (not running)` }) }) : null,
-          me.owner && !member.owner ? jsx('button', { type: 'button', disabled: change.isPending, 'aria-label': `Revoke access for ${member.nick}`,
-            onClick: () => act('revoke', { member_id: member.id }), children: 'Revoke access' }) : null,
+          me.owner && !member.owner ? jsxs('span', { children: confirmRevoke === member.id
+            // Removing a member cannot be undone from this window, so ask once.
+            ? [jsx('button', { type: 'button', disabled: change.isPending, 'aria-label': `Confirm revoking access for ${member.nick}`,
+                onClick: () => { setConfirmRevoke(null); act('revoke', { member_id: member.id }) }, children: 'Confirm revoke' }, 'go'),
+               jsx('button', { type: 'button', onClick: () => setConfirmRevoke(null), children: 'Cancel' }, 'no')]
+            : jsx('button', { type: 'button', disabled: change.isPending, 'aria-label': `Revoke access for ${member.nick}`,
+                onClick: () => setConfirmRevoke(member.id), children: 'Revoke access' }) }) : null,
         ] }, member.id)) }),
       ] }),
     ] }),

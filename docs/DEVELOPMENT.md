@@ -26,7 +26,7 @@ hermes plugins doctor --ci ./hermes-contributors
 hermes plugins validate ./hermes-contributors
 ```
 
-Python exercises the API, including cross-room isolation, expired invites and sessions, live revocation, and redacted validation failures. Node 22.15+ tests the UI contract and local/public settings split through SDK doubles; it does not launch Electron.
+Python exercises the API, including cross-room isolation, expired invites and sessions, live revocation, refusal of a taken nickname without consuming the invite, and redacted validation failures. Every room response, successes and rejections alike, must carry `Cache-Control: no-store`; the gateway's own 401 sits outside the plugin and does not. Node 22.15+ tests the UI contract and local/public settings split through SDK doubles; it does not launch Electron.
 
 ## Preview scaffold
 
@@ -43,6 +43,6 @@ Driving the real page in two independent browser windows against one loopback He
 - Two clients in one room saw the same timeline, nicklist, and wallpaper; a member's AI appeared under its owner with no model or helper identifiers leaving the window.
 - A message reached the other window while that window was behind another (the room timeline polls with background refetching enabled). Without that option React Query pauses the interval for hidden windows and the chat silently stops updating.
 - The room owner's wallpaper choice reached the guest window, and guest windows hide owner-only controls.
-- Revoking a member hid the guest's timeline at the next poll without a reload.
+- Revoking a member hid the guest's timeline at the next poll without a reload. Removal now takes a confirming second click, because it cannot be undone from that window.
 
 Not yet verified this way: the native Desktop window (the sidebar page) and any second machine.
