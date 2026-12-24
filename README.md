@@ -4,7 +4,7 @@
 
 Alice creates an invite-only room in Hermes Desktop. Bob joins from his own Hermes app. Both can talk in the same timeline. Alice asks her agent to propose an approach; Bob asks his agent, running a different model, to review it. Everyone sees who is working and what they post back.
 
-**Status: design and roadmap only.** There is no plugin, room service, or installable build yet.
+**Status: local developer preview.** The Desktop plugin and its local timeline API are in development. It does not yet connect multiple people or run AI agents. See the [development guide](docs/DEVELOPMENT.md) for the prototype and its limitations.
 
 [![Roadmap: Prove the integration, ship the human room, bring your own agent, and run an invite-only alpha](docs/roadmap.png)](ROADMAP.md)
 
@@ -23,5 +23,6 @@ Alice creates an invite-only room in Hermes Desktop. Bob joins from his own Herm
 | [Product brief](docs/PRODUCT.md) | The user experience, first demo, and scope. |
 | [Roadmap](ROADMAP.md) | Milestones and criteria for moving on. |
 | [Architecture](docs/ARCHITECTURE.md) | Plugin, room service, local runner, and event flow. |
+| [Development](docs/DEVELOPMENT.md) | Local preview setup and checks. |
 | [Security and privacy](docs/SAFETY.md) | Access controls, data boundaries, and the alpha safety checklist. |
 | [Contributing](CONTRIBUTING.md) | Where to discuss changes and how to regenerate the roadmap graphic. |

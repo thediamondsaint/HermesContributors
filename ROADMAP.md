@@ -6,6 +6,8 @@ The first release is successful when two people can join one room from separate 
 
 ## 0. Prove the integration
 
+[Local developer preview](docs/DEVELOPMENT.md): the Hermes backend mounts the timeline routes, and an authenticated HTTP smoke checked posting and reading a message. The Desktop route is covered by an SDK contract test; a real Desktop-window smoke and model integration are still open.
+
 - [ ] Verify that a Desktop plugin can register a Collaborators page and communicate with its own local backend on a supported Hermes build.
 - [ ] Verify that an isolated, text-only model turn can use a locally configured provider without inheriting personal sessions, memory, filesystem access, or tools. If the available integration cannot enforce that boundary, use a separate minimal model client for the pilot.
 - [ ] Define the room event contract: human message, agent reply, and coarse run status. Decide the initial sign-in and transcript retention policy before hosting real rooms.
