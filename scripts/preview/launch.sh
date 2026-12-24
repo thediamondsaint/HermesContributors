@@ -5,7 +5,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
-work=${PREVIEW_WORK_DIR:-$root/.preview}
+base=${PREVIEW_WORK_DIR:-$root/.preview}
 backend_port=${PREVIEW_BACKEND_PORT:-39135}
 preview_port=${PREVIEW_PORT:-39136}
 pids=()
@@ -17,25 +17,15 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+mkdir -p "$base"
+work=$(mktemp -d "$base/run-XXXXXXXX")
 home=$(native "$work/home")
 mkdir -p "$work/home/plugins"
-rm -rf "$work/home/plugins/hermes-contributors"
 cp -R "$root/hermes-contributors" "$work/home/plugins/"
 
 # hermes is a native binary: HERMES_HOME must be a native path, not /c/...
 export HERMES_HOME="$home"
 hermes plugins enable hermes-contributors >/dev/null
-export HERMES_DASHBOARD_SESSION_TOKEN=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
-python -c 'import os, pathlib; pathlib.Path(os.environ["HERMES_HOME"], "smoke-token").write_text(os.environ["HERMES_DASHBOARD_SESSION_TOKEN"], encoding="ascii")'
-
-echo "starting the isolated Hermes backend on 127.0.0.1:$backend_port"
-hermes serve --isolated --skip-build --host 127.0.0.1 --port "$backend_port" >"$work/backend.log" 2>&1 &
-pids+=($!)
-for _ in $(seq 60); do
-  # Any HTTP answer means the listener is up; `/` itself returns 404.
-  curl -s -o /dev/null "http://127.0.0.1:$backend_port/" && break
-  sleep 0.5
-done
 
 build="$work/build"
 mkdir -p "$build"
@@ -46,5 +36,21 @@ npm --prefix "$(native "$build")" install --no-audit --no-fund react react-dom @
 echo "building the preview bundle"
 (cd "$build" && node node_modules/esbuild/bin/esbuild entry.mjs --bundle --alias:@hermes/plugin-sdk=./sdk.mjs --outfile=bundle.js >/dev/null)
 
+HERMES_DASHBOARD_SESSION_TOKEN=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
+export HERMES_DASHBOARD_SESSION_TOKEN
+echo "starting the isolated Hermes backend on 127.0.0.1:$backend_port"
+hermes serve --isolated --skip-build --host 127.0.0.1 --port "$backend_port" >"$work/backend.log" 2>&1 &
+pids+=($!)
+
+# Require the readiness announcement from this process, not a response from any listener.
+for _ in $(seq 60); do
+  grep -Fxq "HERMES_DASHBOARD_READY port=$backend_port" <(tr -d '\r' < "$work/backend.log") && break
+  kill -0 "${pids[0]}" 2>/dev/null || break
+  sleep 0.5
+done
+if ! grep -Fxq "HERMES_DASHBOARD_READY port=$backend_port" <(tr -d '\r' < "$work/backend.log"); then
+  printf 'Isolated backend not ready; see %s/backend.log\n' "$work" >&2
+  exit 1
+fi
 echo "open http://127.0.0.1:$preview_port/ in two windows to try one room"
-PREVIEW_TOKEN_FILE="$home/smoke-token" PREVIEW_BACKEND="http://127.0.0.1:$backend_port" PREVIEW_PORT="$preview_port" python "$(native "$build/serve.py")"
+PREVIEW_BACKEND="http://127.0.0.1:$backend_port" PREVIEW_PORT="$preview_port" python "$(native "$build/serve.py")"

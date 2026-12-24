@@ -6,15 +6,18 @@ the gateway token and room sessions out of the page's URLs.
 """
 import os
 import re
+from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent
-TOKEN = Path(os.environ.get('PREVIEW_TOKEN_FILE', ROOT.parent / 'smoke-token')).read_text().strip()
 BACKEND = os.environ.get('PREVIEW_BACKEND', 'http://127.0.0.1:39135')
-BASE = BACKEND + '/api/plugins/hermes-contributors'
+backend_match = re.fullmatch(r'http://127\.0\.0\.1:([1-9][0-9]{0,4})', BACKEND)
+if not backend_match or int(backend_match[1]) > 65535:
+    raise SystemExit('Preview backend must be an HTTP URL on 127.0.0.1 with an explicit port')
+BACKEND_PORT = int(backend_match[1])
+TOKEN = os.environ.pop('HERMES_DASHBOARD_SESSION_TOKEN')
+BASE = '/api/plugins/hermes-contributors'
 PORT = int(os.environ.get('PREVIEW_PORT', '39136'))
 ORIGIN = f'http://127.0.0.1:{PORT}'
 
@@ -49,13 +52,18 @@ class Preview(BaseHTTPRequestHandler):
         size = self.headers.get('Content-Length', '')
         if not size.isdecimal() or len(size) > 5 or not 0 < int(size) <= 16384:
             return self.respond(413, 'application/json', b'{"error":"Invalid size"}')
-        req = Request(BASE + route[1], data=self.rfile.read(int(size)), method='POST', headers={'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json'})
+        connection = HTTPConnection('127.0.0.1', BACKEND_PORT, timeout=6)
         try:
-            with urlopen(req, timeout=6) as response:
+            connection.request('POST', BASE + route[1], body=self.rfile.read(int(size)),
+                               headers={'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json'})
+            with connection.getresponse() as response:
+                if not 200 <= response.status < 300:
+                    status = response.status if 400 <= response.status < 500 else 502
+                    return self.respond(status, 'application/json', b'{"error":"Room request rejected"}')
                 self.respond(response.status, 'application/json', response.read(2000000))
-        except HTTPError as error:
-            self.respond(error.code, 'application/json', b'{"error":"Room request rejected"}')
-        except (URLError, TimeoutError):
+        except (OSError, HTTPException):
             self.respond(502, 'application/json', b'{"error":"Test backend unavailable"}')
+        finally:
+            connection.close()
 
 ThreadingHTTPServer(('127.0.0.1', PORT), Preview).serve_forever()

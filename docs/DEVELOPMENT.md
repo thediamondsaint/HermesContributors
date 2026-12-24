@@ -4,7 +4,7 @@ This is a **loopback-only integration test**, not an alpha or internet deploymen
 
 ## Try it on one machine
 
-Fastest route: `bash scripts/preview/launch.sh` starts an isolated Hermes backend, builds the page, prints the URL, and stops everything on exit. It keeps its state in `.preview/` and never touches your daily gateway. Verified working on Windows git-bash; `cygpath` is used to hand native paths to the Hermes binary.
+Fastest route: `bash scripts/preview/launch.sh` starts an isolated Hermes backend, builds the page, prints the URL, and stops everything on exit. Each launch creates a fresh `.preview/run-*` directory and waits for that backend's readiness announcement. The bridge only forwards to `127.0.0.1` without following redirects; the temporary gateway token stays in process memory and is not written to a token file. Do not install or enable the preview on your daily gateway. Verified working on Windows git-bash; `cygpath` is used to hand native paths to the Hermes binary.
 
 By hand:
 
