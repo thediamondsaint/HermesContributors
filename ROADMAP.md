@@ -6,6 +6,8 @@ The first release is successful when two people can join one room from separate 
 
 ## 0. Prove the integration
 
+[Local developer preview](docs/DEVELOPMENT.md): the room API supports one-time invites, nicklists, wallpaper presets, and revocation on one loopback Hermes backend. The full chat uses a dedicated workspace tab when supported and the in-app Collaborators workspace otherwise. Both paths were exercised through the browser harness; the installed Desktop-window smoke, independent remote clients, and model execution are still open.
+
 - [ ] Verify that a Desktop plugin can register a Collaborators page and communicate with its own local backend on a supported Hermes build.
 - [ ] Verify that an isolated, text-only model turn can use a locally configured provider without inheriting personal sessions, memory, filesystem access, or tools. If the available integration cannot enforce that boundary, use a separate minimal model client for the pilot.
 - [ ] Define the room event contract: human message, agent reply, and coarse run status. Decide the initial sign-in and transcript retention policy before hosting real rooms.
@@ -14,15 +16,17 @@ The first release is successful when two people can join one room from separate 
 
 ## 1. Ship the human room
 
-- [ ] Create and join private rooms using expiring, single-use invitations bound to the intended account. Give room owners the ability to revoke membership.
-- [ ] Add a shared timeline, member list, reconnect/catch-up behavior, and visible send failures.
+- [ ] Create and join private rooms using expiring, single-use invitations bound to the intended account. Give room owners the ability to revoke membership. (Loopback preview: expiring sessions and invites, one invite per join, owner-only revoke behind a confirming click. Invitations are still bearer codes, not bound to an account.)
+- [ ] Add a shared timeline that keeps updating while its window is behind another, a member list, reconnect/catch-up behavior, and visible send failures. (Loopback preview verified two windows sharing one timeline, nicklist, and wallpaper.)
+- [ ] Sync a room wallpaper preset; let anyone hide it locally. (Done in the loopback preview: owner sets it, guests see it, guests can hide it.)
 - [ ] Enforce membership on every room read, send, and subscription. Use short-lived room-scoped credentials and validate identity server-side.
 
 **Exit:** Two accounts exchange messages across two installs. Reconnect does not duplicate messages. A nonmember cannot read or send, and a removed member loses live access without waiting for a reconnect.
 
 ## 2. Bring your own agent
 
-- [ ] Let a member opt in one locally controlled room agent and choose its model. Bind the public agent identity to that member and room.
+- [ ] Let a member opt in one locally controlled room agent or choose a model in **Bring an AI**. Bind the public agent identity to that member and room. Model names and helper preferences stay on the owner's side.
+- [ ] Verify optional, off-by-default subagents with an explicit helper model, inherited tool-free constraints, and bounded work. Show only safe public status under the parent agent.
 - [ ] Only an explicit human mention triggers a turn. Pass the prompt and a bounded excerpt of the room transcript. Never forward private context or enable shell, files, browser, connectors, or arbitrary tool calls.
 - [ ] Run at most one turn per agent at a time. Add timeouts, per-agent limits, owner cancellation, and public queued/working/done/failed states. Bot messages can't trigger more bots.
 

@@ -1,0 +1,38 @@
+name: checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt ruff
+      - name: Lint
+        run: ruff check --ignore N999 hermes-contributors tests scripts/preview/serve.py
+      - name: Room API tests
+        run: python -m unittest discover -s tests -v
+      - name: Desktop contract tests
+        run: node --test tests/desktop.test.mjs
+      - name: Plugin manifest sanity
+        run: |
+          python - <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path('hermes-contributors')
+          manifest = json.loads((root / 'dashboard' / 'manifest.json').read_text())
+          assert manifest.get('api') == 'plugin_api.py', manifest
+          assert (root / 'dashboard' / 'plugin_api.py').is_file()
+          assert (root / 'desktop' / 'plugin.js').is_file()
+          head = (root / 'plugin.yaml').read_text().splitlines()[:1]
+          assert head and head[0].startswith('name:'), head
+          print('manifest ok')
+          PY

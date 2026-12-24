@@ -2,6 +2,8 @@
 
 **Design goals, not a security audit or deployed guarantee.** Share a room, not a machine or a gateway.
 
+Security, privacy, and safety are release gates. For each feature, identify who can trigger it, the minimum data it needs, what leaves the owner's machine, how to stop or revoke it, and which checks prove those boundaries. If any boundary is unverified, keep the feature off or in the local preview. Room membership is not consent to run a model or subagent.
+
 | Risk | Proposed control |
 | --- | --- |
 | Uninvited users read or post | Short-lived, single-use invitations bound to the intended account. Authorize every read, write, and subscription against current membership. |

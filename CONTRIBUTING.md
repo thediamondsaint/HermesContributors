@@ -1,6 +1,6 @@
 # Contributing
 
-Hermes Contributors is at the proposal stage. There is no app to install yet.
+Hermes Contributors has a [local developer preview](docs/DEVELOPMENT.md), not a release. The private collaboration service and agent integration are still proposals.
 
 - Read the [product brief](docs/PRODUCT.md), [architecture](docs/ARCHITECTURE.md), and [roadmap](ROADMAP.md).
 - Use GitHub Issues to suggest a design change or claim a roadmap item. State the user problem, the smallest change that helps, and how it can be verified.
