@@ -1,5 +1,7 @@
 # Roadmap
 
+![Four proposed milestones: prove the integration, ship the human room, bring your own agent, and run an invite-only alpha](docs/roadmap.png)
+
 The first release is successful when two people can join one room from separate Hermes Desktop installs, each bring an agent on a different model, and have one agent propose an idea and the other critique it in the same timeline. No one shares gateway access or leaves Hermes.
 
 ## 0. Prove the integration
