@@ -4,6 +4,10 @@ This is a **loopback-only integration test**, not an alpha or internet deploymen
 
 ## Try it on one machine
 
+Fastest route: `bash scripts/preview/launch.sh` starts an isolated Hermes backend, builds the page, prints the URL, and stops everything on exit. It keeps its state in `.preview/` and never touches your daily gateway. Verified working on Windows git-bash; `cygpath` is used to hand native paths to the Hermes binary.
+
+By hand:
+
 1. Copy only `hermes-contributors/` into a disposable `<HERMES_HOME>/plugins/`, then run `hermes plugins enable hermes-contributors` in that home. Start the isolated test backend on loopback. Leave your regular gateway untouched.
 2. On a compatible Desktop build attached to that backend, rescan **Capabilities → Plugins**, enable **Hermes Contributors**, then open **Collaborators** in two test windows connected to the same backend.
 3. Create a room in one window and join from the other with a one-time invite. Send a message, change the room wallpaper as owner, and confirm both can see the updated timeline and nicklist. The local **Hide wallpaper** control affects only your window.
@@ -23,6 +27,10 @@ hermes plugins validate ./hermes-contributors
 ```
 
 Python exercises the API, including cross-room isolation, expired invites and sessions, live revocation, and redacted validation failures. Node 22.15+ tests the UI contract and local/public settings split through SDK doubles; it does not launch Electron.
+
+## Preview scaffold
+
+`scripts/preview/` is a development-only harness: `sdk.mjs` supplies the handful of SDK exports the page uses, `entry.mjs` provides an `ctx.rest` that goes through a loopback proxy, `serve.py` forwards only the room POST routes and adds `no-store` plus a strict CSP, and `index.html` is the shell. None of it ships with the plugin, and the proxy holds the gateway token server-side so no credential enters a URL.
 
 ## Before inviting people
 
