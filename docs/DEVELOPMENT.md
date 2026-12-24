@@ -4,7 +4,11 @@ This is a **loopback-only integration test**, not an alpha or internet deploymen
 
 ## Try it on one machine
 
-Fastest route: `bash scripts/preview/launch.sh` starts an isolated Hermes backend, builds the page, prints the URL, and stops everything on exit. Each launch creates a fresh `.preview/run-*` directory and waits for that backend's readiness announcement. The bridge only forwards to `127.0.0.1` without following redirects; the temporary gateway token stays in process memory and is not written to a token file. Do not install or enable the preview on your daily gateway. Verified working on Windows git-bash; `cygpath` is used to hand native paths to the Hermes binary.
+The browser harness is a developer test tool, not the room entry point. `bash scripts/preview/launch.sh` starts an isolated Hermes backend, builds the page, prints the URL, and stops everything on exit. Each launch creates a fresh `.preview/run-*` directory and waits for that backend's readiness announcement. The bridge only forwards to `127.0.0.1` without following redirects; the temporary gateway token stays in process memory and is not written to a token file. Do not install or enable the preview on your daily gateway. Verified on Windows Git Bash; `cygpath` hands native paths to Hermes.
+
+On the isolated Desktop test installation, open **Collaborators** from the Hermes sidebar. Creating or joining opens a full chat with a scrolling transcript, bottom composer, and nicklist. Builds exposing `host.openWorkspace` open a dedicated workspace tab; older builds use the full Collaborators workspace page in place. Neither path opens a browser from Desktop. Enter sends, Shift+Enter inserts a new line, and closing the view does not revoke room membership. The room pauses if its Hermes connection or profile changes.
+
+For browser regression testing, append `#workspace-contract` to the harness URL to exercise the tab API through an SDK double. The URL without a fragment exercises the fallback. Neither mode verifies the installed Electron window.
 
 By hand:
 

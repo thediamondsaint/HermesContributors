@@ -51,6 +51,29 @@ export function roomQueryOptions(queryKey, queryFn) {
   return { queryKey, queryFn, refetchInterval: 3000, refetchIntervalInBackground: true, retry: false, gcTime: 0 }
 }
 
+export function openRoomWorkspace(workspace, ctx, scope, membership) {
+  if (typeof workspace.openWorkspace !== 'function') return null
+  const id = `hermes-contributors:${JSON.stringify([scope, membership.room_id])}`
+  let close
+  close = workspace.openWorkspace(id, {
+    title: 'Collaboration room', minWidth: '24rem',
+    render: () => jsx(RoomTab, { close: () => close?.() }),
+  })
+  function RoomTab({ close }) {
+    const current = useRoomScope()
+    if (current !== scope) return jsx('p', { role: 'status', children: 'Switch back to the room’s Hermes connection and agent to continue.' })
+    return jsx(Room, { ctx, scope, membership, onExit: close })
+  }
+  return close
+}
+
+export function sendRoomDraftOnKey(event) {
+  if (event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey ||
+      event.nativeEvent?.isComposing || event.nativeEvent?.keyCode === 229) return
+  event.preventDefault()
+  event.currentTarget.form?.requestSubmit()
+}
+
 function Lobby({ ctx, onJoin }) {
   const entry = useLocalAction(({ invite, nick }) => invite ? post(ctx, '/join', { invite, nick }) : post(ctx, '/rooms', { nick }), onJoin)
   const form = (joining) => jsxs('form', { style: { ...panel, ...stack }, onSubmit: event => {
@@ -100,19 +123,25 @@ function AgentDialog({ current, publicNick, save, remove, pending, failed, onClo
   })
 }
 
-function Room({ ctx, scope, membership, onExit }) {
+function Room({ ctx, scope, membership, onExit, closeLabel = 'Close tab' }) {
   const [draft, setDraft] = useState('')
   const [invite, setInvite] = useState('')
   const [localConfig, setLocalConfig] = useState(null)
   const [hideWallpaper, setHideWallpaper] = useState(false)
   const [showAgent, setShowAgent] = useState(false)
   const [confirmRevoke, setConfirmRevoke] = useState(null)
+  const timeline = useRef(null)
+  const follow = useRef(true)
   const client = useQueryClient()
   const queryKey = ['hermes-contributors', scope, membership.room_id, membership.member_id]
-  const action = (name, args) => post(ctx, `/rooms/${membership.room_id}/commands`, { action: name, session: membership.session, ...args })
+  const action = (name, args) => {
+    const { connectionId, focusedSessionProfile } = host.state
+    if (scope !== JSON.stringify([readAtom(connectionId), readAtom(focusedSessionProfile)])) throw new Error('Room connection changed')
+    return post(ctx, `/rooms/${membership.room_id}/commands`, { action: name, session: membership.session, ...args })
+  }
   const room = useQuery(roomQueryOptions(queryKey, () => action('snapshot')))
   const change = useLocalAction(({ name, args }) => action(name, args), (result, request) => {
-    if (request.name === 'message') setDraft('')
+    if (request.name === 'message') { follow.current = true; setDraft('') }
     if (request.name === 'invite') setInvite(result.invite)
     if (request.name === 'agent') {
       setLocalConfig(request.local)
@@ -121,13 +150,21 @@ function Room({ ctx, scope, membership, onExit }) {
     return client.invalidateQueries({ queryKey })
   })
   const act = (name, args, local) => { if (!change.isPending) change.mutate({ name, args, local }) }
-  const exit = jsx('button', { type: 'button', onClick: onExit, children: 'Close room' })
+  const lastMessage = room.data?.messages.at(-1)?.id
+  useEffect(() => {
+    if (follow.current && timeline.current) timeline.current.scrollTop = timeline.current.scrollHeight
+  }, [lastMessage, room.isError])
+  const exit = jsx('button', { type: 'button', onClick: onExit, children: closeLabel })
   if (room.isError) return jsxs('section', { children: [jsx('p', { role: 'alert', children: 'Room unavailable or access removed. The timeline is hidden until access is confirmed again.' }), exit] })
   if (!room.data) return jsxs('section', { children: ['Loading room…', exit] })
   const { messages, members, wallpaper } = room.data
   const me = members.find(member => member.id === membership.member_id)
   if (!me) return exit
-  return jsxs('section', { style: { ...panel, ...stack, background: hideWallpaper ? undefined : (presets[wallpaper] ?? presets.classic) }, children: [
+  return jsxs('main', { 'aria-label': 'Collaboration room', style: {
+    display: 'grid', gridTemplateRows: 'auto auto minmax(0, 1fr) auto auto', gap: 12,
+    boxSizing: 'border-box', height: '100%', minHeight: 0, padding: 16,
+    background: hideWallpaper ? undefined : (presets[wallpaper] ?? presets.classic),
+  }, children: [
     jsxs('div', { style: controls, children: [
       jsx('strong', { children: 'Collaboration room' }),
       jsx('button', { type: 'button', disabled: change.isPending, onClick: () => { change.reset(); setShowAgent(true) }, children: me.agent ? 'Edit AI setup' : 'Bring an AI' }),
@@ -141,18 +178,19 @@ function Room({ ctx, scope, membership, onExit }) {
         children: Object.keys(presets).map(preset => jsx('option', { value: preset, children: preset }, preset)),
       })] }),
       invite ? jsx('output', { children: `One-time invite: ${invite}` }) : null,
-    ] }) : null,
-    jsxs('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 14 }, children: [
-      jsxs('div', { style: stack, children: [
-        jsx('section', { 'aria-label': 'Timeline', 'aria-live': 'polite', style: { ...panel, maxHeight: '42vh', overflow: 'auto' },
+    ] }) : jsx('div', {}),
+    jsxs('div', { style: { display: 'flex', flexWrap: 'wrap', alignContent: 'stretch', gap: 12, minHeight: 0, overflow: 'auto' }, children: [
+      jsxs('div', { style: { display: 'grid', gridTemplateRows: 'minmax(0, 1fr) auto', gap: 10, flex: '1 1 420px', minWidth: 0, minHeight: 'min(100%, 320px)' }, children: [
+        jsx('section', { ref: timeline, role: 'log', 'aria-label': 'Timeline', 'aria-relevant': 'additions text', style: { ...panel, overflow: 'auto', minHeight: 0 },
+          onScroll: ({ currentTarget: el }) => { follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48 },
           children: messages.length ? messages.map(message => jsxs('p', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
             children: [jsx('strong', { children: `${message.author}: ` }), message.text] }, message.id)) : 'No messages yet.' }),
         jsxs('form', { style: stack, onSubmit: event => { event.preventDefault(); if (draft.trim()) act('message', { text: draft.trim() }) }, children: [
-          jsx('textarea', { 'aria-label': 'Room message', value: draft, rows: 2, maxLength: 2000, disabled: change.isPending, onChange: event => setDraft(event.target.value) }),
+          jsx('textarea', { 'aria-label': 'Room message', placeholder: 'Message the room', value: draft, rows: 2, maxLength: 2000, disabled: change.isPending, onKeyDown: sendRoomDraftOnKey, onChange: event => setDraft(event.target.value) }),
           submit('Send', change.isPending || !draft.trim()),
         ] }),
       ] }),
-      jsxs('aside', { style: panel, 'aria-label': 'Room nicklist', children: [jsx('h2', { children: 'Nicklist' }),
+      jsxs('aside', { style: { ...panel, flex: '1 1 210px', maxWidth: 'min(100%, 270px)', overflow: 'auto' }, 'aria-label': 'Room nicklist', children: [jsx('h2', { children: 'Nicklist' }),
         jsx('ul', { children: members.map(member => jsxs('li', { children: [member.nick, member.id === me.id ? ' (you)' : '',
           member.agent ? jsx('ul', { children: jsx('li', { children: `${member.agent} · configured (not running)` }) }) : null,
           me.owner && !member.owner ? jsxs('span', { children: confirmRevoke === member.id
@@ -174,18 +212,27 @@ function Room({ ctx, scope, membership, onExit }) {
 }
 
 function Workspace({ ctx, scope }) {
-  const [membership, setMembership] = useState(null)
+  const [inline, setInline] = useState(null)
+  if (inline) return jsx(Room, { ctx, scope, membership: inline, closeLabel: 'Back to Collaborators', onExit: () => setInline(null) })
   return jsxs('main', { style: { height: '100%', overflow: 'auto', padding: '24px', maxWidth: 1050, margin: '0 auto' }, children: [
     jsx('small', { children: 'DEVELOPER PREVIEW · LOCAL BACKEND' }),
     jsx('h1', { children: 'Collaborators' }),
-    membership ? jsx(Room, { ctx, scope, membership, onExit: () => setMembership(null) }) : jsx(Lobby, { ctx, onJoin: setMembership }),
+    jsx(Lobby, { ctx, onJoin: membership => {
+      if (!openRoomWorkspace(host, ctx, scope, membership)) setInline(membership)
+    } }),
   ] })
 }
 
-function Page({ ctx }) {
+const readAtom = atom => typeof atom?.get === 'function' ? atom.get() : atom
+
+function useRoomScope() {
   const profile = useValue(host.state.focusedSessionProfile)
   const connection = useValue(host.state.connectionId)
-  const scope = JSON.stringify([connection, profile])
+  return JSON.stringify([connection, profile])
+}
+
+function Page({ ctx }) {
+  const scope = useRoomScope()
   return jsx(Workspace, { ctx, scope }, scope)
 }
 

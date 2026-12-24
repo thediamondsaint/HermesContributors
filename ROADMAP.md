@@ -6,7 +6,7 @@ The first release is successful when two people can join one room from separate 
 
 ## 0. Prove the integration
 
-[Local developer preview](docs/DEVELOPMENT.md): the room API supports one-time invites, nicklists, wallpaper presets, and revocation on one loopback Hermes backend. The Desktop route and private configuration split are covered by SDK contract tests; the native Desktop-window smoke, independent remote clients, and model execution are still open.
+[Local developer preview](docs/DEVELOPMENT.md): the room API supports one-time invites, nicklists, wallpaper presets, and revocation on one loopback Hermes backend. The full chat uses a dedicated workspace tab when supported and the in-app Collaborators workspace otherwise. Both paths were exercised through the browser harness; the installed Desktop-window smoke, independent remote clients, and model execution are still open.
 
 - [ ] Verify that a Desktop plugin can register a Collaborators page and communicate with its own local backend on a supported Hermes build.
 - [ ] Verify that an isolated, text-only model turn can use a locally configured provider without inheriting personal sessions, memory, filesystem access, or tools. If the available integration cannot enforce that boundary, use a separate minimal model client for the pilot.
